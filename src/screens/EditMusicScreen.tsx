@@ -3,9 +3,8 @@ import { View, Text, TextInput, Button, StyleSheet, ActivityIndicator, Alert } f
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
-import { useDataService } from '../services/DataServices'; // Menggunakan abstraksi data
 import { Music } from '../types/music';
-import { getMusicByIdSQLite, updateMusicSQLite } from '../database/sqlite';
+import { getMusicByIdFirebase, updateMusicFirebase } from '../services/FirebaseService';
 import * as Animatable from 'react-native-animatable';
 
 const EditMusicScreen = () => {
@@ -21,8 +20,6 @@ const EditMusicScreen = () => {
   const navigation = useNavigation();
   const { id } = route.params;
 
-  const { getMusicById, updateMusicData } = useDataService(); // Fungsi abstraksi data
-
   useEffect(() => {
     fetchMusicData();
   }, []);
@@ -31,15 +28,15 @@ const EditMusicScreen = () => {
     setLoading(true);
     setError(null);
     try {
-      const music = await getMusicByIdSQLite(Number(id)); // Mengambil detail musik berdasarkan ID
+      const music = await getMusicByIdFirebase(id); // Mengambil detail musik berdasarkan ID
       if (!music) {
         setError('Music Not Found.');
         return;
       }
       setTitle(music.title);
       setArtist(music.artist);
-      setGenre(music.genre);
-      setReleaseYear(music.releaseYear.toString());
+      setGenre(music.genre || '');
+      setReleaseYear(music.releaseYear?.toString() || '');
     } catch (err: any) {
       setError('Failed to fetch music details. Please try again later.');
       console.error('Error fetching music data:', err);
@@ -56,7 +53,7 @@ const EditMusicScreen = () => {
 
     setUpdating(true);
     try {
-      await updateMusicSQLite(id, {
+      await updateMusicFirebase(id, {
         title,
         artist,
         genre,
@@ -75,11 +72,7 @@ const EditMusicScreen = () => {
 
   if (loading) {
     return (
-      <Animatable.View
-        animation="fadeIn"
-        duration={800}
-        style={styles.center}
-      >
+      <Animatable.View animation="fadeIn" duration={800} style={styles.center}>
         <ActivityIndicator size="large" color="#0000ff" />
         <Text>Loading...</Text>
       </Animatable.View>
@@ -88,11 +81,7 @@ const EditMusicScreen = () => {
 
   if (error) {
     return (
-      <Animatable.View
-        animation="fadeIn"
-        duration={800}
-        style={styles.center}
-      >
+      <Animatable.View animation="fadeIn" duration={800} style={styles.center}>
         <Text style={styles.error}>{error}</Text>
         <Button title="Retry" onPress={fetchMusicData} />
       </Animatable.View>
@@ -100,17 +89,8 @@ const EditMusicScreen = () => {
   }
 
   return (
-    <Animatable.View
-      animation="fadeInUp"
-      duration={800}
-      style={styles.container}
-    >
-      <Animatable.Text
-        style={styles.title}
-        animation="fadeInDown"
-        duration={600}
-        delay={200}
-      >
+    <Animatable.View animation="fadeInUp" duration={800} style={styles.container}>
+      <Animatable.Text style={styles.title} animation="fadeInDown" duration={600} delay={200}>
         Edit Music
       </Animatable.Text>
       <TextInput
@@ -141,11 +121,7 @@ const EditMusicScreen = () => {
       {updating ? (
         <ActivityIndicator size="small" color="#0000ff" />
       ) : (
-        <Animatable.View
-          animation="bounceIn"
-          duration={600}
-          delay={500}
-        >
+        <Animatable.View animation="bounceIn" duration={600} delay={500}>
           <Button title="Update Music" onPress={handleUpdate} />
         </Animatable.View>
       )}

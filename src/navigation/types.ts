@@ -6,9 +6,10 @@ export type RootTabParamList = {
   
   export type RootStackParamList = {
     MusicCollection: undefined;  // Tidak ada parameter untuk Home
+    Login : undefined;
     AddMusic: undefined;  // Tidak ada parameter untuk AddMusic
     Profile: undefined;  // Tidak ada parameter untuk Profile
-    DetailMusic: { id: number };  // Parameter id untuk DetailMusic
-    EditMusic: { id: number };  // Parameter id untuk EditMusic
+    DetailMusic: { id: string };  // Parameter id untuk DetailMusic
+    EditMusic: { id: string };  // Parameter id untuk EditMusic
   };
   

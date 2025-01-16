@@ -1,33 +1,57 @@
-import React from 'react';
-import { View, Text, StyleSheet, Image, Button } from 'react-native';
-import { useDataSource } from "../context/DataSourceContext";
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Button, Alert } from 'react-native';
+import { getAuth, signOut, User } from 'firebase/auth';
 
 const ProfileScreen = () => {
-  const { dataSource, setDataSource } = useDataSource();
+  const [user, setUser] = useState<User | null>(null); // State untuk menyimpan data pengguna
+  const auth = getAuth(); // Dapatkan instance Firebase Auth
+
+  useEffect(() => {
+    // Ambil data pengguna yang sedang login
+    const currentUser = auth.currentUser;
+    if (currentUser) {
+      setUser(currentUser);
+    }
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth); // Logout pengguna
+      Alert.alert('Logged out', 'You have been logged out successfully.');
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to log out.');
+    }
+  };
+
   return (
     <View style={styles.container}>
-      <Image
-        source={require('../assets/MikeWazowski.png')} 
-        style={styles.image}
-      />
-      <Text style={styles.name}>Aditama Yasa</Text>
-      <Text style={styles.email}>aditama.yasa_ti22@nusaputra.ac.id</Text>
-      <Text style={styles.description}>
-        A passionate music collector and enthusiast who loves exploring different genres and artists.
-      </Text>
-      <Button title= "Switch to Mock API" onPress={() => setDataSource('mockApi')} />
-        <Button title= "Switch to SQlite" onPress={() => setDataSource('sqlite')} />
+      {user ? (
+        <>
+          <Text style={styles.title}>Welcome, {user.displayName || 'User'}!</Text>
+          <Text>Email: {user.email || 'No email provided'}</Text>
+          <Text>UID: {user.uid}</Text>
+          <Button title="Logout" onPress={handleLogout} />
+        </>
+      ) : (
+        <Text>No user is currently logged in.</Text>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
-  image: { width: 150, height: 150, borderRadius: 75, marginBottom: 20 },
-  name: { fontSize: 24, fontWeight: 'bold', marginBottom: 5 },
-  email: { fontSize: 16, color: 'gray', marginBottom: 20 },
-  description: { textAlign: 'center', fontSize: 14, color: 'gray' },
-  title: {fontSize: 24, fontWeight: 'bold', marginBottom: 16},
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    backgroundColor: '#fff',
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginBottom: 20,
+  },
 });
 
 export default ProfileScreen;

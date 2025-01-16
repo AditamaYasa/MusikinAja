@@ -8,8 +8,8 @@ import {
   Text,
   Pressable,
 } from 'react-native';
-import { createMusicSQLite, initDB } from '../database/sqlite';
-import { createMusic } from '../api/api';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../services/FirebaseConfig';
 import { useNavigation } from '@react-navigation/native';
 import { Music } from '../types/music';
 import * as Animatable from 'react-native-animatable';
@@ -18,7 +18,7 @@ const AddMusicScreen = () => {
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [genre, setGenre] = useState('');
-  const [releaseYear, setReleaseYear] = useState<number | null>(null);
+  const [releaseYear, setReleaseYear] = useState<string>('');
   const navigation = useNavigation();
 
   // Ref untuk animasi
@@ -30,14 +30,13 @@ const AddMusicScreen = () => {
   const buttonScale = useRef(new Animated.Value(1)).current;
 
   const handleAddMusic = async () => {
-    if (!title || !artist || !genre || releaseYear === null) {
-      Alert.alert('Error', 'All fields are required');
+    if (!title || !artist || (releaseYear && isNaN(Number(releaseYear)))) {
+      Alert.alert('Error', 'Title, Artist, and valid Release Year are required');
 
       // Pengecekan dan animasi shake untuk setiap input kosong
       if (!title && titleRef.current?.shake) titleRef.current.shake(800);
       if (!artist && artistRef.current?.shake) artistRef.current.shake(800);
-      if (!genre && genreRef.current?.shake) genreRef.current.shake(800);
-      if (releaseYear === null && yearRef.current?.shake) yearRef.current.shake(800);
+      if (releaseYear && isNaN(Number(releaseYear)) && yearRef.current?.shake) yearRef.current.shake(800);
 
       return;
     }
@@ -45,14 +44,12 @@ const AddMusicScreen = () => {
     const newMusic: Omit<Music, 'id'> = {
       title,
       artist,
-      genre,
-      releaseYear,
+      genre: genre || undefined, // Hapus jika kosong
+      releaseYear: releaseYear ? parseInt(releaseYear, 10) : undefined,
     };
 
     try {
-      await initDB();
-      await createMusicSQLite(newMusic);
-      await createMusic(newMusic);
+      await addDoc(collection(db, 'musics'), newMusic); // Menggunakan koleksi Firestore
       Alert.alert('Success', 'Music added successfully');
       navigation.goBack();
     } catch (error) {
@@ -112,11 +109,9 @@ const AddMusicScreen = () => {
         <TextInput
           style={styles.input}
           placeholder="Release Year"
-          value={releaseYear !== null ? releaseYear.toString() : ''}
+          value={releaseYear}
           keyboardType="numeric"
-          onChangeText={(text) =>
-            setReleaseYear(text ? parseInt(text, 10) : null)
-          }
+          onChangeText={setReleaseYear}
         />
       </Animatable.View>
 

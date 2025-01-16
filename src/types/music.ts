@@ -1,7 +1,7 @@
 export interface Music {
-    id: number;
+    id?: string;
     title: string;
     artist: string;
-    genre: string;
-    releaseYear: number;
+    genre?: string;
+    releaseYear?: number;
 }

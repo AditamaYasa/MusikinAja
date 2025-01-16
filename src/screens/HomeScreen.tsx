@@ -10,11 +10,11 @@ import {
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import * as Animatable from 'react-native-animatable'; // Import Animatable
-import { RootStackParamList } from '../navigation/types';
-import { useDataSource } from '../context/DataSourceContext'; // Abstraksi data
-import { getMusicsSQLite } from '../database/sqlite';
+import * as Animatable from 'react-native-animatable';
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '../services/FirebaseConfig';
 import { Music } from '../types/music';
+import { RootStackParamList } from '../navigation/types';
 
 type HomeScreenNavigationProp = NativeStackNavigationProp<
   RootStackParamList,
@@ -26,19 +26,24 @@ const HomeScreen = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  console.log('Database instance:', db);
+
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
 
-  const { isDBInitialized } = useDataSource(); // Mengambil fungsi dari data service
-
+  
+  // Fungsi untuk mengambil data musik
   const fetchMusics = async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await getMusicsSQLite();
-      console.log('Fetched musics:', response); // Menggunakan abstraksi data service
-      setMusics(response);
+      const musicCollection = await getDocs(collection(db, 'musics')); // Mengambil koleksi 'musics'
+      const fetchedMusics = musicCollection.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      })) as Music[]; // Tambahkan properti `id` secara manual
+      setMusics(fetchedMusics);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch music list.');
       console.error('Error fetching musics:', err);
@@ -47,89 +52,62 @@ const HomeScreen = () => {
     }
   };
 
+  // Mengambil data saat layar difokuskan
   useFocusEffect(
     useCallback(() => {
-      console.log('isDBInitialized:', isDBInitialized);
-      if (isDBInitialized) {
-        fetchMusics();
-      }
-    }, [isDBInitialized])
+      fetchMusics();
+    }, [])
   );
 
-  // Animasi untuk item musik
+  // Fungsi untuk merender item musik
   const renderMusicItem = ({ item, index }: { item: Music; index: number }) => (
     <Animatable.View
       style={styles.item}
-      animation="fadeInUp" // Animasi bergerak dari bawah ke atas
-      duration={500}       // Durasi animasi
-      delay={index * 100}  // Delay untuk staggered animation
+      animation="fadeInUp"
+      duration={500}
+      delay={index * 100}
     >
       <Text style={styles.title}>{item.title}</Text>
       <Text>
-        {item.artist} - {item.genre} ({item.releaseYear})
+        {item.artist} - {item.genre || 'Unknown Genre'} (
+        {item.releaseYear !== undefined ? item.releaseYear : 'N/A'})
       </Text>
       <Button
         title="Go To Details Music"
         onPress={() => {
           if (item.id) {
-            console.log('Navigating with ID:', item.id); // Log sebelum navigasi
             navigation.navigate('DetailMusic', { id: item.id });
           } else {
-            console.error('Error: ID is null'); // Tambahkan log jika ID null
+            console.error('Error: ID is null');
           }
         }}
       />
     </Animatable.View>
   );
 
-  // Animasi untuk layar belum siap
-  if (!isDBInitialized) {
-    return (
-      <Animatable.View
-        animation="zoomIn"
-        duration={800}
-        style={styles.center}
-      >
-        <ActivityIndicator size="large" color="#0000ff" />
-        <Text>Initializing database...</Text>
-      </Animatable.View>
-    );
-  }
-
-  // Animasi untuk layar pemuatan
+  // Tampilan jika sedang memuat data
   if (loading) {
     return (
-      <Animatable.View
-        animation="fadeIn"
-        duration={800}
-        style={styles.center}
-      >
+      <Animatable.View animation="fadeIn" duration={800} style={styles.center}>
         <ActivityIndicator size="large" color="#0000ff" />
         <Text>Loading music list...</Text>
       </Animatable.View>
     );
   }
 
-  // Animasi untuk error
+  // Tampilan jika ada error
   if (error) {
     return (
-      <Animatable.View
-        animation="shake" // Animasi error shake
-        duration={500}
-        style={styles.center}
-      >
+      <Animatable.View animation="shake" duration={500} style={styles.center}>
         <Text style={styles.error}>{error}</Text>
         <Button title="Retry" onPress={fetchMusics} />
       </Animatable.View>
     );
   }
 
+  // Tampilan utama
   return (
-    <Animatable.View
-      animation="fadeIn" // Animasi fade-in untuk layar utama
-      duration={800}
-      style={styles.container}
-    >
+    <Animatable.View animation="fadeIn" duration={800} style={styles.container}>
       <View style={[styles.buttonWrapper, { marginBottom: isLandscape ? 20 : 10 }]}>
         <Button
           title="Add New Music"
@@ -139,9 +117,7 @@ const HomeScreen = () => {
       <FlatList
         data={musics}
         contentContainerStyle={styles.listContent}
-        keyExtractor={(item) =>
-          item?.id ? item.id.toString() : Math.random().toString()
-        }
+        keyExtractor={(item) => item?.id ?? Math.random().toString()}
         renderItem={renderMusicItem}
         ListEmptyComponent={<Text style={styles.empty}>No music available.</Text>}
       />
