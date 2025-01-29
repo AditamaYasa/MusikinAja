@@ -1,12 +1,12 @@
-import React, {useEffect, useState} from 'react';
+import React, { useEffect, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Image, useWindowDimensions } from 'react-native';
 import HomeStack from '../navigation/HomeStack';
 import AddMusicScreen from '../screens/AddMusicScreen';
 import ProfileScreen from '../screens/ProfileScreen';
-import { useDataSource } from '../context/DataSourceContext';
-import { useDataService } from '../services/DataServices';
+import { getAllMusics } from '../api/SupabaseService'; // Import fungsi dari SupabaseServices
 import { Music } from '../types/music';
+import HomeScreen from '../screens/HomeScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -14,23 +14,21 @@ const BottomTabs = () => {
   const { width } = useWindowDimensions();
   const isTablet = width > 768;
 
-  const { dataSource } = useDataSource();
-  const { getAllMusics } = useDataService();
-
   const [musics, setMusics] = useState<Music[]>([]);
 
+  // Mengambil data musik dari Supabase
   useEffect(() => {
     const fetchMusics = async () => {
       try {
-        const data = await getAllMusics();
-        setMusics(data);
+        const data = await getAllMusics(); // Mengambil data dari Supabase
+        setMusics(data || []);
       } catch (error) {
-        console.error('Error fecthing music:', error);
+        console.error('Error fetching music:', error);
       }
-    }
+    };
 
     fetchMusics();
-  }, [dataSource]);
+  }, []); // Tidak lagi tergantung pada `dataSource`
 
   return (
     <Tab.Navigator
@@ -40,16 +38,16 @@ const BottomTabs = () => {
 
           switch (route.name) {
             case 'HomeStack':
-              iconSource = require('../assets/home.png'); 
+              iconSource = require('../assets/home.png');
               break;
             case 'AddMusic':
-              iconSource = require('../assets/music.png'); 
+              iconSource = require('../assets/music.png');
               break;
             case 'Profile':
-              iconSource = require('../assets/profile.png'); 
+              iconSource = require('../assets/profile.png');
               break;
             default:
-              iconSource = require('../assets/help.png'); 
+              iconSource = require('../assets/help.png');
               break;
           }
 
@@ -61,21 +59,33 @@ const BottomTabs = () => {
             />
           );
         },
-        tabBarActiveTintColor: 'tomato',
+        tabBarActiveTintColor: '#775584',
         tabBarInactiveTintColor: 'gray',
         headerShown: false,
         tabBarStyle: {
           display: isTablet ? 'none' : 'flex',
-          height: 70,
+          height: 60,
           paddingBottom: 10,
           paddingTop: 10,
           borderTopWidth: 0,
         },
       })}
     >
-      <Tab.Screen name="HomeStack" component={HomeStack} options={{title: 'Home'}} />
-      <Tab.Screen name="AddMusic" component={AddMusicScreen} options={{title: 'AddMusic'}}/>
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{title: 'Profile'}}/>
+      <Tab.Screen
+        name="HomeStack"
+        component={HomeStack}
+        options={{ title: 'Home' }}
+      />
+      <Tab.Screen
+        name="AddMusic"
+        component={AddMusicScreen}
+        options={{ title: 'Add Music' }}
+      />
+      <Tab.Screen
+        name="Profile"
+        component={ProfileScreen}
+        options={{ title: 'Profile' }}
+      />
     </Tab.Navigator>
   );
 };

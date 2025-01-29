@@ -3,15 +3,14 @@ import { View, Text, TextInput, Button, StyleSheet, ActivityIndicator, Alert } f
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
-import { Music } from '../types/music';
-import { getMusicByIdFirebase, updateMusicFirebase } from '../services/FirebaseService';
+import { getMusicById, updateMusicInDatabase } from '../services/MusicService';
 import * as Animatable from 'react-native-animatable';
 
 const EditMusicScreen = () => {
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [genre, setGenre] = useState('');
-  const [releaseYear, setReleaseYear] = useState('');
+  const [release_year, setReleaseYear] = useState('');
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +27,7 @@ const EditMusicScreen = () => {
     setLoading(true);
     setError(null);
     try {
-      const music = await getMusicByIdFirebase(id); // Mengambil detail musik berdasarkan ID
+      const music = await getMusicById(id); // Mengambil detail musik dari Supabase
       if (!music) {
         setError('Music Not Found.');
         return;
@@ -36,7 +35,7 @@ const EditMusicScreen = () => {
       setTitle(music.title);
       setArtist(music.artist);
       setGenre(music.genre || '');
-      setReleaseYear(music.releaseYear?.toString() || '');
+      setReleaseYear(music.release_year?.toString() || '');
     } catch (err: any) {
       setError('Failed to fetch music details. Please try again later.');
       console.error('Error fetching music data:', err);
@@ -46,19 +45,19 @@ const EditMusicScreen = () => {
   };
 
   const handleUpdate = async () => {
-    if (!title || !artist || !genre || !releaseYear || isNaN(Number(releaseYear))) {
+    if (!title || !artist || !genre || !release_year || isNaN(Number(release_year))) {
       Alert.alert('Validation Error', 'All fields are required, and Release Year must be a valid number.');
       return;
     }
 
     setUpdating(true);
     try {
-      await updateMusicFirebase(id, {
+      await updateMusicInDatabase(id, {
         title,
         artist,
         genre,
-        releaseYear: parseInt(releaseYear, 10),
-      }); // Memperbarui data musik
+        release_year: parseInt(release_year, 10),
+      }); // Memperbarui data musik di Supabase
       Alert.alert('Success', 'Music updated successfully.', [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
@@ -114,7 +113,7 @@ const EditMusicScreen = () => {
       <TextInput
         style={styles.input}
         placeholder="Release Year"
-        value={releaseYear}
+        value={release_year}
         keyboardType="numeric"
         onChangeText={setReleaseYear}
       />
@@ -122,7 +121,7 @@ const EditMusicScreen = () => {
         <ActivityIndicator size="small" color="#0000ff" />
       ) : (
         <Animatable.View animation="bounceIn" duration={600} delay={500}>
-          <Button title="Update Music" onPress={handleUpdate} />
+          <Button title="Update Music" onPress={handleUpdate} color="#764079"  />
         </Animatable.View>
       )}
     </Animatable.View>
@@ -147,6 +146,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  button: {
+    backgroundColor: '#764079', // Warna latar belakang tombol
+    padding: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  buttonText: {
+    color: '#fff', // Warna teks tombol
+    fontSize: 16,
+    fontWeight: 'bold',
+  },  
   error: {
     color: 'red',
     textAlign: 'center',

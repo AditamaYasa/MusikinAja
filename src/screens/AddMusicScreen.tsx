@@ -1,145 +1,173 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   TextInput,
   Alert,
   StyleSheet,
-  Animated,
   Text,
   Pressable,
+  Image
 } from 'react-native';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../services/FirebaseConfig';
 import { useNavigation } from '@react-navigation/native';
 import { Music } from '../types/music';
-import * as Animatable from 'react-native-animatable';
+import DocumentPicker from 'react-native-document-picker';
+import { addMusicToDatabase, uploadToSupabase } from '../services/MusicService';
+import RNFS from 'react-native-fs'
+
+const coverImage = require('../assets/cover1.png')
+
+const resolveFilePath = async (contentUri: string): Promise<string> => {
+  if (contentUri.startsWith('content://')) {
+    const fileName = `${Date.now()}_temp.mp3`;
+    const destPath = `${RNFS.DocumentDirectoryPath}/${fileName}`;
+    await RNFS.copyFile(contentUri, destPath);
+    return destPath; // Path lokal yang valid
+  }
+  return contentUri; // Jika sudah berupa path file
+};
+
+const getBlobFromUri = async (uri: string): Promise<Blob> => {
+  try {
+    const response = await fetch(uri);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch file: ${response.statusText}`);
+    }
+    return await response.blob();
+  } catch (error) {
+    console.error('Error in getBlobFromUri:', error);
+    throw error;
+  }
+};
+
+
 
 const AddMusicScreen = () => {
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [genre, setGenre] = useState('');
-  const [releaseYear, setReleaseYear] = useState<string>('');
+  const [release_year, setReleaseYear] = useState<string>('');
+  const [file, setFile] = useState<any>(null);
   const navigation = useNavigation();
 
-  // Ref untuk animasi
-  const titleRef = useRef<Animatable.View & { shake?: (duration?: number) => Promise<{ finished: boolean }> }>(null);
-  const artistRef = useRef<Animatable.View & { shake?: (duration?: number) => Promise<{ finished: boolean }> }>(null);
-  const genreRef = useRef<Animatable.View & { shake?: (duration?: number) => Promise<{ finished: boolean }> }>(null);
-  const yearRef = useRef<Animatable.View & { shake?: (duration?: number) => Promise<{ finished: boolean }> }>(null);
+  const handleFilePick = async () => {
+    try {
+      const result = await DocumentPicker.pick({
+        type: [DocumentPicker.types.audio],
+      });
 
-  const buttonScale = useRef(new Animated.Value(1)).current;
+      setFile({
+        uri: result[0].uri,
+        name: result[0].name,
+        type: result[0].type,
+      });
+
+      console.log('File picked:', result[0]);
+    } catch (err) {
+      if (DocumentPicker.isCancel(err)) {
+        console.log('User canceled file picker');
+      } else {
+        console.error('Error picking file:', err);
+        Alert.alert('Error', 'Failed to pick a file');
+      }
+    }
+  };
 
   const handleAddMusic = async () => {
-    if (!title || !artist || (releaseYear && isNaN(Number(releaseYear)))) {
-      Alert.alert('Error', 'Title, Artist, and valid Release Year are required');
-
-      // Pengecekan dan animasi shake untuk setiap input kosong
-      if (!title && titleRef.current?.shake) titleRef.current.shake(800);
-      if (!artist && artistRef.current?.shake) artistRef.current.shake(800);
-      if (releaseYear && isNaN(Number(releaseYear)) && yearRef.current?.shake) yearRef.current.shake(800);
-
+    if (!title || !artist || !file || (release_year && isNaN(Number(release_year)))) {
+      Alert.alert('Error', 'Title, Artist, Release Year, and File are required');
       return;
     }
 
-    const newMusic: Omit<Music, 'id'> = {
-      title,
-      artist,
-      genre: genre || undefined, // Hapus jika kosong
-      releaseYear: releaseYear ? parseInt(releaseYear, 10) : undefined,
-    };
-
     try {
-      await addDoc(collection(db, 'musics'), newMusic); // Menggunakan koleksi Firestore
+      console.log('File to be uploaded:', file.uri);
+  
+      const resolvedPath = await resolveFilePath(file.uri);
+      console.log('Resolved Path:', resolvedPath);
+  
+      const response = await fetch(`file://${resolvedPath}`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch file for upload');
+      }
+  
+      const fileBlob = await response.blob();
+      console.log('Blob size:', fileBlob.size);
+      console.log('File Blob Details:', {
+        size: fileBlob.size,
+        type: fileBlob.type,
+      });
+      
+  
+      const fileUrl = await uploadToSupabase(fileBlob, file.name);
+      console.log('File URL:', fileUrl);
+  
+
+      const coverImagePath = Image.resolveAssetSource(coverImage).uri;
+
+      const encodedFileUrl = encodeURIComponent(fileUrl);
+      console.log('Encoded File URL:', encodedFileUrl);
+
+      
+      const newMusic = {
+        title,
+        artist,
+        genre: genre || 'unknown',
+        release_year: parseInt(release_year, 10),
+        file_url: encodeURI(fileUrl), // URL file hasil upload
+        cover_url: coverImagePath, // Gambar cover
+      };
+      console.log('Data to be added:', newMusic);
+
+      await addMusicToDatabase(newMusic);
+
       Alert.alert('Success', 'Music added successfully');
       navigation.goBack();
     } catch (error) {
-      console.error('Error adding music', error);
+      console.error('Error adding music:', error);
       Alert.alert('Error', 'Failed to add music');
     }
   };
 
-  const handleButtonPressIn = () => {
-    Animated.spring(buttonScale, {
-      toValue: 0.9,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handleButtonPressOut = () => {
-    Animated.spring(buttonScale, {
-      toValue: 1,
-      useNativeDriver: true,
-    }).start();
-  };
-
   return (
-    <Animatable.View
-      animation="fadeInUp"
-      duration={800}
-      style={styles.container}
-    >
-      <Animatable.View ref={titleRef} animation="fadeIn" delay={200}>
-        <TextInput
-          style={styles.input}
-          placeholder="Title"
-          value={title}
-          onChangeText={setTitle}
-        />
-      </Animatable.View>
-
-      <Animatable.View ref={artistRef} animation="fadeIn" delay={400}>
-        <TextInput
-          style={styles.input}
-          placeholder="Artist"
-          value={artist}
-          onChangeText={setArtist}
-        />
-      </Animatable.View>
-
-      <Animatable.View ref={genreRef} animation="fadeIn" delay={600}>
-        <TextInput
-          style={styles.input}
-          placeholder="Genre"
-          value={genre}
-          onChangeText={setGenre}
-        />
-      </Animatable.View>
-
-      <Animatable.View ref={yearRef} animation="fadeIn" delay={800}>
-        <TextInput
-          style={styles.input}
-          placeholder="Release Year"
-          value={releaseYear}
-          keyboardType="numeric"
-          onChangeText={setReleaseYear}
-        />
-      </Animatable.View>
-
-      <Animated.View
-        style={[
-          styles.buttonContainer,
-          { transform: [{ scale: buttonScale }] },
-        ]}
-      >
-        <Pressable
-          onPress={handleAddMusic}
-          onPressIn={handleButtonPressIn}
-          onPressOut={handleButtonPressOut}
-          style={styles.button}
-        >
-          <Text style={styles.buttonText}>Add Music</Text>
-        </Pressable>
-      </Animated.View>
-    </Animatable.View>
+    <View style={styles.container}>
+      <TextInput
+        style={styles.input}
+        placeholder="Title"
+        value={title}
+        onChangeText={setTitle}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Artist"
+        value={artist}
+        onChangeText={setArtist}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Genre"
+        value={genre}
+        onChangeText={setGenre}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Release Year"
+        value={release_year}
+        keyboardType="numeric"
+        onChangeText={setReleaseYear}
+      />
+      <Pressable style={styles.filePicker} onPress={handleFilePick}>
+        <Text style={styles.filePickerText}>
+          {file ? file.name : 'Choose a music file'}
+        </Text>
+      </Pressable>
+      <Pressable onPress={handleAddMusic} style={styles.button}>
+        <Text style={styles.buttonText}>Add Music</Text>
+      </Pressable>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: '#f9f9f9',
-  },
+  container: { flex: 1, padding: 20, backgroundColor: '#FFFFF' },
   input: {
     height: 40,
     borderColor: 'gray',
@@ -147,26 +175,25 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     paddingLeft: 8,
     borderRadius: 5,
+    backgroundColor: '#ffff',
+  },
+  filePicker: {
+    marginVertical: 15,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: 'gray',
+    borderRadius: 5,
     backgroundColor: '#fff',
   },
-  buttonContainer: {
-    marginTop: 20,
-    borderRadius: 5,
-    overflow: 'hidden',
-  },
+  filePickerText: { color: '#000', fontSize: 14 },
   button: {
-    backgroundColor: '#007BFF',
+    backgroundColor: '#764079',
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 5,
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
+  buttonText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
 });
 
 export default AddMusicScreen;

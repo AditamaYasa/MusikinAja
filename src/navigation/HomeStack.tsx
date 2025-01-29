@@ -4,16 +4,20 @@ import HomeScreen from '../screens/HomeScreen';
 import DetailMusicScreen from '../screens/DetailMusic';
 import EditMusicScreen from '../screens/EditMusicScreen';
 import LoginScreen from '../screens/LoginScreen';
-import ProfileScreen from '../screens/ProfileScreen'; // Pastikan ProfileScreen diimpor
+import ProfileScreen from '../screens/ProfileScreen';
+import PlayingNowScreen from '../screens/PlayingNowScreen'; 
+import RegisterScreen from '../screens/RegisterScreen';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { ActivityIndicator, View, StyleSheet } from 'react-native';
 
 export type HomeStackParamList = {
-  Login: undefined; // Untuk LoginScreen
-  MusicCollection: undefined;
+  Login: undefined;
+  MusikinAja: undefined;
   DetailMusic: { id: string };
   EditMusic: { id: string };
   Profile: undefined;
+  Register: undefined;
+  PlayingNow: { id: string };
 };
 
 const Stack = createNativeStackNavigator<HomeStackParamList>();
@@ -25,39 +29,65 @@ const HomeStack = () => {
   useEffect(() => {
     const auth = getAuth();
     const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setIsLoggedIn(!!user); // True jika user ada, false jika tidak
+      setIsLoggedIn(!!user);
       setLoading(false);
     });
 
     return unsubscribe;
   }, []);
 
-  // Tampilkan spinner saat loading
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#0000ff" />
+      <View style={[styles.loadingContainer, { backgroundColor: '#141414' }]}>
+        <ActivityIndicator size="large" color="#00D4FF" />
       </View>
     );
   }
 
   return (
-    <Stack.Navigator initialRouteName={isLoggedIn ? "MusicCollection" : "Login"}>
+    <Stack.Navigator
+      initialRouteName={isLoggedIn ? 'MusikinAja' : 'Login'}
+      screenOptions={{
+        headerStyle: { backgroundColor: '#764079' },
+        headerTintColor: '#fff',
+        headerTitleStyle: { fontWeight: 'bold' },
+      }}
+    >
       {!isLoggedIn ? (
-        <Stack.Screen
-          name="Login"
-          component={LoginScreen}
-          options={{ headerShown: false }} // Opsional: sembunyikan header
-        />
+        <>
+          <Stack.Screen
+            name="Login"
+            component={LoginScreen}
+            options={{ title: 'Login', headerShown: false }}
+          />
+          <Stack.Screen
+            name="Register"
+            component={RegisterScreen}
+            options={{ title: 'Register', headerShown: true }}
+          />
+        </>
       ) : (
         <>
           <Stack.Screen
-            name="MusicCollection"
+            name="MusikinAja"
             component={HomeScreen}
-            options={{ title: 'Music Collection' }}
+            options={{ title: 'Musikin Aja' }}
           />
-          <Stack.Screen name="DetailMusic" component={DetailMusicScreen} />
-          <Stack.Screen name="EditMusic" component={EditMusicScreen} />
+          <Stack.Screen
+            name="DetailMusic"
+            component={DetailMusicScreen}
+            options={{ title: 'Music Details' }}
+          />
+          <Stack.Screen
+            name="EditMusic"
+            component={EditMusicScreen}
+            options={{ title: 'Edit Music' }}
+          />
+          <Stack.Screen
+            name="PlayingNow"
+            component={PlayingNowScreen}
+            options={{ title: 'Now Playing' }}
+          />
           <Stack.Screen name="Profile" component={ProfileScreen} />
         </>
       )}
@@ -70,7 +100,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fff',
   },
 });
 

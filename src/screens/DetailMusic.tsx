@@ -1,12 +1,23 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, Button, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  Image,
+  TouchableOpacity,
+} from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Music } from '../types/music';
 import { RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
-import { getMusicByIdFirebase, deleteMusicFirebase } from '../services/FirebaseService';
+import { getMusicById, deleteMusicFromDatabase } from '../services/MusicService';
 import * as Animatable from 'react-native-animatable';
+
+// Gambar default dari assets
+const defaultCoverImage = require('../assets/cover.jpeg');
 
 type DetailMusicScreenRouteProp = RouteProp<RootStackParamList, 'DetailMusic'>;
 type DetailMusicScreenNavigationProp = NativeStackNavigationProp<
@@ -34,7 +45,7 @@ const DetailMusic = () => {
     setLoading(true);
     setError(null);
     try {
-      const musicData = await getMusicByIdFirebase(id); // Mengambil data berdasarkan ID
+      const musicData = await getMusicById(id); // Mengambil data berdasarkan ID dari Supabase
       setMusic(musicData);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch music details');
@@ -55,7 +66,7 @@ const DetailMusic = () => {
           style: 'destructive',
           onPress: async () => {
             try {
-              await deleteMusicFirebase(id); // Menghapus data berdasarkan ID
+              await deleteMusicFromDatabase(id); // Menghapus data berdasarkan ID dari Supabase
               Alert.alert('Success', 'Music deleted successfully');
               navigation.goBack();
             } catch (err: any) {
@@ -69,11 +80,19 @@ const DetailMusic = () => {
     );
   };
 
+  const handleEdit = () => {
+    if (music) {
+      navigation.navigate('EditMusic', { id: music?.id as string });
+    } else {
+      Alert.alert('Error', 'Music data is missing. Cannot edit.');
+    }
+  };
+
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#0000ff" />
-        <Text>Loading...</Text>
+        <ActivityIndicator size="large" color="#00D4FF" />
+        <Text style={styles.loadingText}>Loading...</Text>
       </View>
     );
   }
@@ -82,7 +101,9 @@ const DetailMusic = () => {
     return (
       <View style={styles.center}>
         <Text style={styles.error}>{error}</Text>
-        <Button title="Retry" onPress={fetchMusicDetail} />
+        <TouchableOpacity style={styles.retryButton} onPress={fetchMusicDetail}>
+          <Text style={styles.retryButtonText}>Retry</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -91,35 +112,25 @@ const DetailMusic = () => {
     <Animatable.View animation="fadeInUp" duration={800} style={styles.container}>
       {music ? (
         <>
-          <Animatable.Text
-            style={styles.title}
-            animation="fadeInDown"
-            delay={200}
-            duration={600}
-          >
-            {music.title || 'Unknown Title'}
-          </Animatable.Text>
-          <Text>Artist: {music.artist || 'Unknown Artist'}</Text>
-          <Text>Genre: {music.genre || 'Unknown Genre'}</Text>
-          <Text>Release Year: {music.releaseYear ? music.releaseYear.toString() : 'N/A'}</Text>
-          <View style={styles.buttons}>
-            <Animatable.View animation="zoomIn" delay={500} duration={500} style={styles.buttonWrapper}>
-              <Button
-                title="Edit"
-                onPress={() => {
-                  if (music.id) {
-                    navigation.navigate('EditMusic', { id: music.id });
-                  } else {
-                    Alert.alert('Error', 'Music ID is missing. Cannot edit.');
-                  }
-                }}
-              />
-            </Animatable.View>
+          {/* Gambar Cover Lagu */}
+          <Image
+            source={music.cover_url ? { uri: music.cover_url } : defaultCoverImage}
+            style={styles.songImage}
+          />
 
-            <Animatable.View animation="zoomIn" delay={700} duration={500} style={styles.buttonWrapper}>
-              <Button title="Delete" onPress={handleDelete} color="red" />
-            </Animatable.View>
-          </View>
+          {/* Informasi Lagu */}
+          <Text style={styles.songTitle}>{music.title || 'Unknown Title'}</Text>
+          <Text style={styles.songArtist}>{music.artist || 'Unknown Artist'}</Text>
+
+          {/* Tombol Edit */}
+          <TouchableOpacity style={styles.editButton} onPress={handleEdit}>
+            <Text style={styles.editButtonText}>Edit Music</Text>
+          </TouchableOpacity>
+
+          {/* Tombol Delete */}
+          <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+            <Text style={styles.deleteButtonText}>Delete Music</Text>
+          </TouchableOpacity>
         </>
       ) : (
         <Text style={styles.error}>No data found for this music</Text>
@@ -129,13 +140,78 @@ const DetailMusic = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20 },
-  title: { fontSize: 24, fontWeight: 'bold', marginBottom: 10 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  error: { color: 'red', textAlign: 'center', marginBottom: 20 },
-  buttons: { marginTop: 20 },
-  buttonWrapper: {
-    marginVertical: 10,
+  container: {
+    flex: 1,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    paddingTop: 50,
+    paddingHorizontal: 20,
+  },
+  songImage: {
+    width: 150,
+    height: 150,
+    borderRadius: 8,
+    marginBottom: 20,
+  },
+  songTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#764079',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  songArtist: {
+    fontSize: 16,
+    color: '#764079',
+    textAlign: 'center',
+    marginBottom: 30,
+  },
+  editButton: {
+    backgroundColor: '#764079',
+    paddingVertical: 10,
+    paddingHorizontal: 30,
+    borderRadius: 8,
+    marginBottom: 20,
+  },
+  editButtonText: {
+    fontSize: 16,
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  deleteButton: {
+    backgroundColor: '#FF4D4D',
+    paddingVertical: 10,
+    paddingHorizontal: 30,
+    borderRadius: 8,
+  },
+  deleteButtonText: {
+    fontSize: 16,
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    color: '#aaa',
+    marginTop: 10,
+  },
+  error: {
+    color: 'red',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  retryButton: {
+    backgroundColor: '#333',
+    padding: 10,
+    borderRadius: 8,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 16,
   },
 });
 
